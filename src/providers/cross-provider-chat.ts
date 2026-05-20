@@ -29,6 +29,7 @@ import { config } from '../config.js';
 import { ensureApiKey } from '../utils/ensure-api-key.js';
 import { localChat, checkLocalReady } from './local.js';
 import { mistralChat } from './mistral.js';
+import { azureOpenAIChat, getAzureOpenAIConfig } from './azure-openai.js';
 import { PRICING as ANTHROPIC_PRICING } from '../utils/stream-messages.js';
 import { LOCAL_PRICING } from './local.js';
 import { MISTRAL_MODELS } from './types.js';
@@ -51,6 +52,12 @@ function modelFor(tier: 'opus' | 'sonnet' | 'haiku'): string {
     case 'mistral':
       return MISTRAL_MODELS[tier];
 
+    case 'azure': {
+      const azure = getAzureOpenAIConfig();
+      if (tier === 'haiku') return azure.routerDeployment || azure.defaultDeployment;
+      return azure.defaultDeployment;
+    }
+
     case 'managed':
     case 'anthropic':
     default:
@@ -68,6 +75,12 @@ function modelFor(tier: 'opus' | 'sonnet' | 'haiku'): string {
 function pricingFor(model: string): { input: number; output: number } {
   if (config.provider === 'local') return LOCAL_PRICING[model] ?? { input: 0, output: 0 };
   if (config.provider === 'mistral') return { input: 2, output: 6 }; // approximate, EU
+  if (config.provider === 'azure') {
+    return {
+      input: config.azure.inputCostPerMillion,
+      output: config.azure.outputCostPerMillion,
+    };
+  }
   // Anthropic
   return ANTHROPIC_PRICING[model] ?? ANTHROPIC_PRICING['claude-sonnet-4-5'] ?? { input: 3, output: 15 };
 }
@@ -112,7 +125,7 @@ export interface CrossProviderChatResult {
   /** Resolved model name. */
   model: string;
   /** Provider that handled the call. */
-  provider: 'anthropic' | 'mistral' | 'local' | 'managed';
+  provider: 'anthropic' | 'mistral' | 'azure' | 'local' | 'managed';
 }
 
 /**
@@ -133,6 +146,14 @@ export async function checkProviderReady(): Promise<string | null> {
   }
   if (config.provider === 'mistral') {
     return config.mistral.apiKey ? null : 'MISTRAL_API_KEY is not configured';
+  }
+  if (config.provider === 'azure') {
+    const azure = getAzureOpenAIConfig();
+    if (!azure.apiKey) return 'AZURE_OPENAI_API_KEY is not configured';
+    if (!azure.endpoint) return 'AZURE_OPENAI_ENDPOINT is not configured';
+    if (!azure.apiVersion) return 'AZURE_OPENAI_API_VERSION is not configured';
+    if (!azure.defaultDeployment) return 'AZURE_OPENAI_DEFAULT_DEPLOYMENT is not configured';
+    return null;
   }
   return `Unknown provider: ${config.provider}`;
 }
@@ -194,6 +215,22 @@ export async function crossProviderChat(
       ((res.usage?.prompt_tokens ?? 0) * pricing.input / 1_000_000) +
       ((res.usage?.completion_tokens ?? 0) * pricing.output / 1_000_000);
     return { text, cost, model, provider: 'mistral' };
+  }
+
+  // ── AZURE OPENAI ──
+  if (config.provider === 'azure') {
+    const res = await azureOpenAIChat({
+      model,
+      messages: [
+        { role: 'system', content: opts.system },
+        ...turnList,
+      ],
+      temperature,
+      maxTokens: opts.maxTokens,
+      timeoutMs: opts.timeoutMs,
+    });
+    const text = (res.message.content ?? '').toString();
+    return { text, cost: res.cost, model: res.model || model, provider: 'azure' };
   }
 
   // ── ANTHROPIC / MANAGED ──

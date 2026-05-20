@@ -53,6 +53,16 @@ describe('API Validation', () => {
         });
         expect(result.success).toBe(true);
       });
+
+      it('should accept Azure provider override', () => {
+        const result = CreateSessionSchema.safeParse({
+          documentPath: '/path/to/doc.pdf',
+          options: {
+            provider: 'azure',
+          },
+        });
+        expect(result.success).toBe(true);
+      });
     });
 
     describe('v5 format', () => {
@@ -139,6 +149,14 @@ describe('API Validation', () => {
       it('should reject invalid request type', () => {
         const result = CreateSessionSchema.safeParse({
           request: { type: 'pizza_order', requestText: 'I want pizza' },
+        });
+        expect(result.success).toBe(false);
+      });
+
+      it('should reject unknown provider override', () => {
+        const result = CreateSessionSchema.safeParse({
+          documentPath: '/doc.pdf',
+          options: { provider: 'unknown' },
         });
         expect(result.success).toBe(false);
       });

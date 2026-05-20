@@ -28,6 +28,7 @@ import { eventTimestamp } from '../events/event-bus.js';
 import { config } from '../config.js';
 import { createLogger } from '../utils/logger.js';
 import { mistralChat } from '../providers/mistral.js';
+import { azureOpenAIChat, getAzureOpenAIConfig } from '../providers/azure-openai.js';
 
 const logger = createLogger('ROUTER');
 
@@ -52,7 +53,7 @@ export interface RouterOptions {
   /** Model to use for LLM routing (default: claude-sonnet-4-5) */
   model?: string;
   /** v18: Per-session provider override. */
-  provider?: 'anthropic' | 'mistral' | 'managed';
+  provider?: 'anthropic' | 'mistral' | 'azure' | 'managed';
 }
 
 /**
@@ -79,7 +80,9 @@ export async function routeRequest(
     try {
       const llmResult = provider === 'mistral'
         ? await mistralClassify(request)
-        : await llmClassify(request, options?.model);
+        : provider === 'azure'
+          ? await azureClassify(request)
+          : await llmClassify(request, options?.model);
 
       // Validate the LLM's selected workflow actually exists
       const template = workflowRegistry.get(llmResult.selectedWorkflow);
@@ -208,6 +211,47 @@ async function mistralClassify(
   const parsed = RouterClassificationSchema.safeParse(jsonObj);
   if (!parsed.success) {
     throw new Error(`Mistral router returned invalid classification: ${parsed.error.message}`);
+  }
+
+  return parsed.data;
+}
+
+async function azureClassify(
+  request: LegalRequest,
+): Promise<RouterClassification> {
+  const workflowSummary = workflowRegistry.getSummaryForRouter();
+  const userPrompt = buildRouterUserPrompt(request);
+  const azure = getAzureOpenAIConfig();
+
+  const systemPromptText = `${routerPrompt}\n\n## Currently Registered Workflows\n\n${workflowSummary}\n\nRespond with ONLY valid JSON matching the RouterClassification schema. No other text.`;
+
+  const result = await azureOpenAIChat({
+    model: azure.routerDeployment,
+    messages: [
+      { role: 'system', content: systemPromptText },
+      { role: 'user', content: userPrompt },
+    ],
+    temperature: 0.1,
+    maxTokens: 500,
+  });
+
+  const content = result.message.content ?? '';
+
+  const jsonMatch = content.match(/\{[\s\S]*\}/);
+  if (!jsonMatch) {
+    throw new Error('Azure router did not return valid JSON');
+  }
+
+  let jsonObj: unknown;
+  try {
+    jsonObj = JSON.parse(jsonMatch[0]);
+  } catch {
+    throw new Error('Azure router returned malformed JSON');
+  }
+
+  const parsed = RouterClassificationSchema.safeParse(jsonObj);
+  if (!parsed.success) {
+    throw new Error(`Azure router returned invalid classification: ${parsed.error.message}`);
   }
 
   return parsed.data;

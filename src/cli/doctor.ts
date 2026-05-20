@@ -114,12 +114,19 @@ async function runChecks(repoRoot: string): Promise<Check[]> {
   // 6. API key configured (info only, not required for demo mode)
   const anthropicKey = process.env.ANTHROPIC_API_KEY;
   const mistralKey = process.env.MISTRAL_API_KEY;
+  const azureKey = process.env.AZURE_OPENAI_API_KEY;
   const provider = process.env.LAVERN_PROVIDER ?? 'anthropic';
   if (provider === 'mistral') {
     checks.push({
       name: 'MISTRAL_API_KEY (provider=mistral)',
       severity: mistralKey && mistralKey.length > 10 ? 'pass' : 'fail',
       hint: mistralKey ? undefined : 'Set MISTRAL_API_KEY in .env.',
+    });
+  } else if (provider === 'azure') {
+    checks.push({
+      name: 'AZURE_OPENAI_API_KEY (provider=azure)',
+      severity: azureKey && azureKey.length > 10 ? 'pass' : 'fail',
+      hint: azureKey ? undefined : 'Set AZURE_OPENAI_API_KEY in .env.',
     });
   } else if (provider === 'local') {
     checks.push({ name: 'Ollama (provider=local)', severity: 'warn', detail: 'check skipped; doctor does not probe local model' });

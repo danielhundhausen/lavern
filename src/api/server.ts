@@ -763,6 +763,7 @@ export async function startApiServer(port: number): Promise<void> {
     const dashboardAvailable = fs.existsSync(frontendDir);
     const hasAnthropicKey = !!config.anthropic.apiKey && config.anthropic.apiKey.length > 10;
     const hasMistralKey = !!config.mistral.apiKey && config.mistral.apiKey.length > 10;
+    const hasAzureKey = !!config.azure.apiKey && config.azure.apiKey.length > 10;
     const provider = config.provider;
     const authEnabled = config.authEnabled === true;
 
@@ -790,7 +791,7 @@ ${dashboardAvailable ? `  Dashboard: http://localhost:${port}/dashboard/` : '  D
   └────────────────────────────────────────────────────────────┘
 
   Mode:        ${authEnabled ? 'multi-user (LAVERN_AUTH_ENABLED=true)' : 'LOCAL MODE (single-user, auth disabled)'}
-  Provider:    ${provider}${provider === 'anthropic' && !hasAnthropicKey ? ` (no ANTHROPIC_API_KEY — demo only)` : ''}${provider === 'mistral' && !hasMistralKey ? ` (no MISTRAL_API_KEY — set it in .env)` : ''}
+  Provider:    ${provider}${provider === 'anthropic' && !hasAnthropicKey ? ` (no ANTHROPIC_API_KEY — demo only)` : ''}${provider === 'mistral' && !hasMistralKey ? ` (no MISTRAL_API_KEY — set it in .env)` : ''}${provider === 'azure' && !hasAzureKey ? ` (no AZURE_OPENAI_API_KEY — set it in .env)` : ''}
   Bundled try: lavern samples/sample-terms-of-service.txt --workflow review
 
   ${provider === 'anthropic' && !hasAnthropicKey ? `Tip: set ANTHROPIC_API_KEY in .env to enable real engagements.

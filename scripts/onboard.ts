@@ -3,7 +3,7 @@
  *
  *   npm run setup
  *
- * Picks a provider (local Ollama / Anthropic / Mistral), validates the
+ * Picks a provider (local Ollama / Anthropic / Mistral / Azure OpenAI), validates the
  * choice, writes `.env`, and ensures the data directories exist.
  *
  * Kept dependency-light and self-contained: no imports from `src/` so
@@ -258,6 +258,152 @@ async function setupMistral(): Promise<Record<string, string>> {
   };
 }
 
+// ── Provider: Azure OpenAI ─────────────────────────────────────────────────
+
+function parseAzureEndpoint(value: string): { endpoint: string; deployment?: string; apiVersion?: string } {
+  const trimmed = value.trim().replace(/\/+$/, '');
+  try {
+    const url = new URL(trimmed);
+    const deploymentMatch = url.pathname.match(/\/openai\/deployments\/([^/]+)\/chat\/completions\/?$/);
+    if (deploymentMatch) {
+      return {
+        endpoint: `${url.protocol}//${url.host}`,
+        deployment: decodeURIComponent(deploymentMatch[1]),
+        apiVersion: url.searchParams.get('api-version') ?? undefined,
+      };
+    }
+  } catch {
+    // Validation happens in the prompt; return trimmed value for the final write.
+  }
+  return { endpoint: trimmed };
+}
+
+async function setupAzure(): Promise<Record<string, string>> {
+  log.step('Azure OpenAI');
+  log.info('Use an Azure OpenAI resource endpoint and deployment name from Azure AI Foundry.');
+  log.info('You may paste either the resource endpoint or a full chat-completions URL.');
+
+  const { key } = await prompts({
+    type: 'password',
+    name: 'key',
+    message: 'Paste your Azure OpenAI API key',
+    validate: (v: string) => (v.length > 10 ? true : 'Key looks too short'),
+  });
+  abortOnCancel(key);
+
+  const { endpoint: endpointInput } = await prompts({
+    type: 'text',
+    name: 'endpoint',
+    message: 'Azure OpenAI endpoint',
+    initial: 'https://your-resource.openai.azure.com',
+    validate: (v: string) => {
+      try {
+        const url = new URL(v.trim());
+        return url.protocol === 'https:' ? true : 'Endpoint must be an https URL';
+      } catch {
+        return 'Enter a valid Azure OpenAI URL';
+      }
+    },
+  });
+  abortOnCancel(endpointInput);
+
+  const parsed = parseAzureEndpoint(endpointInput);
+
+  const { apiVersion } = await prompts({
+    type: 'text',
+    name: 'apiVersion',
+    message: 'Azure OpenAI API version',
+    initial: parsed.apiVersion ?? '2025-04-01-preview',
+    validate: (v: string) => (v.trim().length > 0 ? true : 'API version is required'),
+  });
+  abortOnCancel(apiVersion);
+
+  const { defaultDeployment } = await prompts({
+    type: 'text',
+    name: 'defaultDeployment',
+    message: 'Default deployment name',
+    initial: parsed.deployment ?? 'gpt-4.1',
+    validate: (v: string) => (v.trim().length > 0 ? true : 'Deployment name is required'),
+  });
+  abortOnCancel(defaultDeployment);
+
+  const { sameDeployment } = await prompts({
+    type: 'confirm',
+    name: 'sameDeployment',
+    message: 'Use the same deployment for routing and document assembly?',
+    initial: true,
+  });
+  abortOnCancel(sameDeployment);
+
+  let routerDeployment = defaultDeployment;
+  let assemblyDeployment = defaultDeployment;
+  if (!sameDeployment) {
+    const custom = await prompts([
+      {
+        type: 'text',
+        name: 'routerDeployment',
+        message: 'Router deployment name',
+        initial: defaultDeployment,
+        validate: (v: string) => (v.trim().length > 0 ? true : 'Deployment name is required'),
+      },
+      {
+        type: 'text',
+        name: 'assemblyDeployment',
+        message: 'Assembly deployment name',
+        initial: defaultDeployment,
+        validate: (v: string) => (v.trim().length > 0 ? true : 'Deployment name is required'),
+      },
+    ]);
+    abortOnCancel(custom.routerDeployment);
+    abortOnCancel(custom.assemblyDeployment);
+    routerDeployment = custom.routerDeployment;
+    assemblyDeployment = custom.assemblyDeployment;
+  }
+
+  const values: Record<string, string> = {
+    LAVERN_PROVIDER: 'azure',
+    AZURE_OPENAI_API_KEY: key,
+    AZURE_OPENAI_ENDPOINT: parsed.endpoint,
+    AZURE_OPENAI_API_VERSION: apiVersion.trim(),
+    AZURE_OPENAI_DEFAULT_DEPLOYMENT: defaultDeployment.trim(),
+    AZURE_OPENAI_ROUTER_DEPLOYMENT: routerDeployment.trim(),
+    AZURE_OPENAI_ASSEMBLY_DEPLOYMENT: assemblyDeployment.trim(),
+  };
+
+  const { trackPricing } = await prompts({
+    type: 'confirm',
+    name: 'trackPricing',
+    message: 'Configure Azure token prices for cost tracking?',
+    initial: false,
+  });
+  abortOnCancel(trackPricing);
+
+  if (trackPricing) {
+    const pricing = await prompts([
+      {
+        type: 'text',
+        name: 'inputCost',
+        message: 'Input cost per million tokens (USD)',
+        initial: '0',
+        validate: (v: string) => (!Number.isNaN(Number(v)) && Number(v) >= 0 ? true : 'Enter a non-negative number'),
+      },
+      {
+        type: 'text',
+        name: 'outputCost',
+        message: 'Output cost per million tokens (USD)',
+        initial: '0',
+        validate: (v: string) => (!Number.isNaN(Number(v)) && Number(v) >= 0 ? true : 'Enter a non-negative number'),
+      },
+    ]);
+    abortOnCancel(pricing.inputCost);
+    abortOnCancel(pricing.outputCost);
+    values.AZURE_OPENAI_INPUT_COST_PER_MILLION = String(Number(pricing.inputCost));
+    values.AZURE_OPENAI_OUTPUT_COST_PER_MILLION = String(Number(pricing.outputCost));
+  }
+
+  return values;
+}
+
 // ── .env writer ────────────────────────────────────────────────────────────
 
 function writeEnv(values: Record<string, string>) {
@@ -350,6 +496,11 @@ async function main() {
         description: 'EU-hosted Mistral. Requires an API key.',
         value: 'mistral',
       },
+      {
+        title: 'Azure OpenAI · enterprise cloud, paid',
+        description: 'Azure-hosted OpenAI deployments. Requires Azure OpenAI API key, endpoint, and deployment.',
+        value: 'azure',
+      },
     ],
     initial: 0,
   });
@@ -358,7 +509,8 @@ async function main() {
   let values: Record<string, string>;
   if (provider === 'local') values = await setupLocal();
   else if (provider === 'anthropic') values = await setupAnthropic();
-  else values = await setupMistral();
+  else if (provider === 'mistral') values = await setupMistral();
+  else values = await setupAzure();
 
   log.step('Writing configuration');
   writeEnv(values);
