@@ -112,6 +112,13 @@ async function runPreflightChecks(options: { port?: number; requireApiKey?: bool
         ok: !!mk && mk.length > 10,
         detail: mk ? 'configured' : 'MISSING — set MISTRAL_API_KEY in .env',
       });
+    } else if (provider === 'azure') {
+      const ak = config.azure.apiKey;
+      results.push({
+        check: 'AZURE_OPENAI_API_KEY',
+        ok: !!ak && ak.length > 10,
+        detail: ak ? 'configured' : 'MISSING — set AZURE_OPENAI_API_KEY in .env',
+      });
     } else {
       results.push({
         check: 'ANTHROPIC_API_KEY',
@@ -333,6 +340,10 @@ async function main(): Promise<void> {
     } else if (provider === 'mistral') {
       console.log('╔══════════════════════════════════════════════════════════════╗');
       console.log('║  EU SOVEREIGN MODE — Mistral                                ║');
+      console.log('╚══════════════════════════════════════════════════════════════╝\n');
+    } else if (provider === 'azure') {
+      console.log('╔══════════════════════════════════════════════════════════════╗');
+      console.log('║  AZURE OPENAI MODE                                          ║');
       console.log('╚══════════════════════════════════════════════════════════════╝\n');
     } else if (!hasAnthropicKey) {
       console.log('╔══════════════════════════════════════════════════════════════╗');

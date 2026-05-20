@@ -36,6 +36,7 @@ The setup prompts you to choose one:
 | **Anthropic Cloud** *(default, recommended)* | Claude via Anthropic API. Best capability. The agents, debate, and verification loop were tuned for Claude. | Paid per call | `sk-ant-...` key from [console.anthropic.com](https://console.anthropic.com/settings/keys) |
 | **Local (Ollama)** | On-device inference via `gemma3:4b` (or any model you pull). Nothing leaves the host. Quality drops noticeably vs Claude — use for offline tinkering and privacy demos, not serious matters. | $0 | Ollama installed; setup will offer to `brew install` (macOS) or `curl \| sh` (Linux). ~3 GB model pull. |
 | **Mistral (EU Sovereign)** | EU-hosted inference for GDPR-bound matters. | Paid per call | Key from [console.mistral.ai](https://console.mistral.ai/api-keys) |
+| **Azure OpenAI** | Azure-hosted OpenAI deployments for enterprise cloud installs. | Paid per call | Azure OpenAI API key, endpoint, API version, and deployment name. |
 
 To change provider later: edit `.env` or re-run `npm run setup`.
 
@@ -58,7 +59,7 @@ Open <http://localhost:5173>. You should see Lavern's landing page within a few 
 Demo mode gets you the full UI — landing page, auth, Clawern dashboard, agent profiles, the works — but it cannot run real engagements without an API key.
 
 1. Run `npm run setup` (or copy `.env.example` to `.env` manually — `setup` runs on first launch).
-2. Choose your provider and set the matching key (`ANTHROPIC_API_KEY=sk-ant-...` or `MISTRAL_API_KEY=...`).
+2. Choose your provider and set the matching credentials (`ANTHROPIC_API_KEY=sk-ant-...`, `MISTRAL_API_KEY=...`, or Azure OpenAI endpoint/key/deployment values).
 3. Restart Terminal 1 (`npm run serve:dev`).
 
 EU teams: set `LAVERN_PROVIDER=mistral` and `MISTRAL_API_KEY=...` to route every LLM call — orchestrator, agents, debate, verification, briefing analyser, partner-mode chat, agent-builder personality, Clawern processing — through Mistral instead of Anthropic. The Anthropic-streaming paths (briefing interview, partner consult) fall back to a one-shot completion that the route then SSE-emits as a single chunk, so the UI stays identical; no document content reaches `api.anthropic.com` when Mistral is the configured provider.

@@ -49,7 +49,7 @@ cd viz && npm run dev      # Dashboard on :5173, hot reload
 open http://localhost:5173
 ```
 
-Demo mode runs the dashboard, the Clawern view, and the cinematic guided tour without an API key. To run real engagements, add `ANTHROPIC_API_KEY` (or `MISTRAL_API_KEY` for the EU provider) to `.env`. It's auto-created from `.env.example` on first run.
+Demo mode runs the dashboard, the Clawern view, and the cinematic guided tour without an API key. To run real engagements, add `ANTHROPIC_API_KEY`, `MISTRAL_API_KEY`, or Azure OpenAI credentials to `.env`. It's auto-created from `.env.example` on first run.
 
 ## What's in the box
 
@@ -57,7 +57,7 @@ Demo mode runs the dashboard, the Clawern view, and the cinematic guided tour wi
 - **21 MCP tools** for debate, scoring, verification, grounding, memory, knowledge base, quality checks
 - **9 workflows** from a single-specialist counsel call to a full adversarial review
 - **5 seeded legal datasets**: CUAD, MAUD, ACORD, UNFAIR-ToS, LEDGAR (each under its own license; see NOTICE). ContractNLI was previously included; it was removed because its CC BY-NC-SA 4.0 license is incompatible with Apache 2.0. Fetch it yourself if you need it.
-- **3 inference providers**: Anthropic Claude (US), Mistral AI (EU), or local via Ollama
+- **4 inference providers**: Anthropic Claude (US), Mistral AI (EU), Azure OpenAI, or local via Ollama
 - **1,677 tests** across 105 files. Clean `tsc --noEmit` on backend and frontend.
 
 ## Three modes
@@ -115,7 +115,8 @@ See [`.env.example`](.env.example) for full configuration. Key variables:
 
 - `ANTHROPIC_API_KEY`. Anthropic API key. Optional in demo mode.
 - `MISTRAL_API_KEY`. Mistral API key. Required if `LAVERN_PROVIDER=mistral`.
-- `LAVERN_PROVIDER`. `anthropic` (default), `mistral`, or `local` (Ollama).
+- `AZURE_OPENAI_API_KEY`, `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_API_VERSION`, `AZURE_OPENAI_DEFAULT_DEPLOYMENT`. Required if `LAVERN_PROVIDER=azure`.
+- `LAVERN_PROVIDER`. `anthropic` (default), `mistral`, `azure`, or `local` (Ollama).
 - `LAVERN_AUTH_ENABLED`. Set `true` to enable cookie auth, Stripe billing, and Google OAuth. Default: off.
 - `SHEM_PORT`. Server port. Default: 3000.
 - `SHEM_DEFAULT_BUDGET`. Per-session budget in USD. Default: 5.0.

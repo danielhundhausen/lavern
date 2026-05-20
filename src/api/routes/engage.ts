@@ -63,7 +63,7 @@ const EngageConstraintsSchema = z.object({
   intensity: z.enum(['quick', 'standard', 'thorough', 'maximal']).optional(),
   workflow: z.string().min(1).max(100).optional(),
   /** v18: LLM provider — per-engagement override. */
-  provider: z.enum(['anthropic', 'mistral']).optional(),
+  provider: z.enum(['anthropic', 'mistral', 'azure']).optional(),
 }).strict().optional();
 
 export const EngageRequestSchema = z.object({

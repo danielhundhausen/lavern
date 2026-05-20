@@ -1,9 +1,10 @@
 /**
  * Provider Types — LLM provider abstraction for EU-sovereign deployments.
  *
- * Lavern supports four LLM providers:
+ * Lavern supports five LLM providers:
  * - `anthropic` — Claude via the Anthropic SDK + Agent SDK (default)
  * - `mistral` — Mistral AI via OpenAI-compatible API (EU-sovereign)
+ * - `azure` — Azure OpenAI via Azure-hosted deployments
  * - `local` — On-device model via Ollama (zero-egress / privilege-protected)
  * - `managed` — Anthropic Managed Agents beta (durable server-hosted sessions).
  *   Scaffolded only; execution path is not wired yet. See
@@ -13,7 +14,7 @@
  * or pass `provider` per-session via the API.
  */
 
-export type LLMProvider = 'anthropic' | 'mistral' | 'local' | 'managed';
+export type LLMProvider = 'anthropic' | 'mistral' | 'azure' | 'local' | 'managed';
 
 export interface LocalConfig {
   /** Ollama HTTP API base URL. Default: http://localhost:11434 */
@@ -48,6 +49,17 @@ export interface MistralConfig {
   assemblyModel: string;
 }
 
+export interface AzureOpenAIConfig {
+  apiKey: string;
+  endpoint: string;
+  apiVersion: string;
+  defaultDeployment: string;
+  routerDeployment: string;
+  assemblyDeployment: string;
+  inputCostPerMillion: number;
+  outputCostPerMillion: number;
+}
+
 /**
  * Model mapping: Lavern cost tier → Mistral model.
  *
@@ -69,6 +81,10 @@ export function resolveModel(modelName: string, provider: LLMProvider): string {
     if (modelName.includes('sonnet')) return LOCAL_MODELS.sonnet;
     if (modelName.includes('haiku')) return LOCAL_MODELS.haiku;
     return LOCAL_MODELS.opus;
+  }
+
+  if (provider === 'azure') {
+    return modelName;
   }
 
   // Mistral mapping

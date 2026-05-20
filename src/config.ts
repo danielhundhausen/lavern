@@ -71,7 +71,7 @@ export const config = {
   },
 
   // ── Provider ──────────────────────────────────────────────────────────
-  provider: (process.env.LAVERN_PROVIDER ?? 'anthropic') as 'anthropic' | 'mistral' | 'local' | 'managed',
+  provider: (process.env.LAVERN_PROVIDER ?? 'anthropic') as 'anthropic' | 'mistral' | 'azure' | 'local' | 'managed',
 
   // ── Models ─────────────────────────────────────────────────────────────
   defaultModel: process.env.SHEM_MODEL ?? 'claude-opus-4-7',
@@ -84,6 +84,20 @@ export const config = {
     defaultModel: process.env.MISTRAL_MODEL ?? 'mistral-large-latest',
     routerModel: process.env.MISTRAL_ROUTER_MODEL ?? 'mistral-small-latest',
     assemblyModel: process.env.MISTRAL_ASSEMBLY_MODEL ?? 'mistral-large-latest',
+  },
+
+  // ── Azure OpenAI ────────────────────────────────────────────────────
+  // API-key auth only for this slice. Deployment names are Azure runtime
+  // identifiers and may differ from public OpenAI model names.
+  azure: {
+    apiKey: process.env.AZURE_OPENAI_API_KEY ?? '',
+    endpoint: process.env.AZURE_OPENAI_ENDPOINT ?? '',
+    apiVersion: process.env.AZURE_OPENAI_API_VERSION ?? '',
+    defaultDeployment: process.env.AZURE_OPENAI_DEFAULT_DEPLOYMENT ?? process.env.AZURE_OPENAI_DEPLOYMENT ?? '',
+    routerDeployment: process.env.AZURE_OPENAI_ROUTER_DEPLOYMENT ?? process.env.AZURE_OPENAI_DEFAULT_DEPLOYMENT ?? process.env.AZURE_OPENAI_DEPLOYMENT ?? '',
+    assemblyDeployment: process.env.AZURE_OPENAI_ASSEMBLY_DEPLOYMENT ?? process.env.AZURE_OPENAI_DEFAULT_DEPLOYMENT ?? process.env.AZURE_OPENAI_DEPLOYMENT ?? '',
+    inputCostPerMillion: safeFloat(process.env.AZURE_OPENAI_INPUT_COST_PER_MILLION, 0),
+    outputCostPerMillion: safeFloat(process.env.AZURE_OPENAI_OUTPUT_COST_PER_MILLION, 0),
   },
 
   // ── Local (On-device via Ollama) ────────────────────────────────────
@@ -342,6 +356,9 @@ export function validateProductionConfig(): void {
   // as the global default, its credentials must exist or every request fails.
   if (config.provider === 'mistral' && !config.mistral.apiKey) {
     fatal.push('LAVERN_PROVIDER=mistral but MISTRAL_API_KEY is not set');
+  }
+  if (config.provider === 'azure' && !config.azure.apiKey) {
+    fatal.push('LAVERN_PROVIDER=azure but AZURE_OPENAI_API_KEY is not set');
   }
   if (config.provider === 'managed' && !process.env.ANTHROPIC_API_KEY) {
     fatal.push('LAVERN_PROVIDER=managed but ANTHROPIC_API_KEY is not set');

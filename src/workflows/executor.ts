@@ -33,6 +33,7 @@ import { preArchiveSessionRow, updateArchivedDocument } from '../db/database.js'
 import { config } from '../config.js';
 import { runMistralWorkflow } from '../providers/mistral-executor.js';
 import { runLocalWorkflow } from '../providers/local-executor.js';
+import { runAzureWorkflow } from '../providers/azure-executor.js';
 import { checkLocalReady } from '../providers/local.js';
 import { existsSync, readFileSync } from 'fs';
 import { join } from 'path';
@@ -59,7 +60,7 @@ export async function runGenericWorkflow(
   // Mistral/local emit through the event bus instead, so we mirror every
   // emitted event into the audit JSONL — that's what /api/replay reads when
   // the user clicks "View Agent Work" on a finished case.
-  if (provider === 'mistral' || provider === 'local') {
+  if (provider === 'mistral' || provider === 'azure' || provider === 'local') {
     session.workflowTemplateId = template.id;
     session.legalRequest = request;
     initAuditLog(session);
@@ -101,6 +102,28 @@ export async function runGenericWorkflow(
         timestamp: eventTimestamp(),
       });
       throw mistralError;
+    }
+  }
+
+  if (provider === 'azure') {
+    try {
+      return await runAzureWorkflow(request, template, classification, session, options);
+    } catch (azureError) {
+      logger.error('Azure OpenAI workflow failed', { error: azureError });
+      session.events.emitEvent({
+        type: 'error',
+        message: `Workflow failed: ${azureError instanceof Error ? azureError.message : String(azureError)}`,
+        source: 'orchestrator',
+        timestamp: eventTimestamp(),
+      });
+      session.events.emitEvent({
+        type: 'session_end',
+        sessionId: session.id,
+        totalCost: session.accumulatedCost,
+        duration: 0,
+        timestamp: eventTimestamp(),
+      });
+      throw azureError;
     }
   }
 
